@@ -1,0 +1,5 @@
+method,questions_evaluated,top1_accuracy,recall_at_5,mrr_at_5,hit_rate_at_5
+ChromaDB (Cosine),16,0.75,0.875,0.79375,0.875
+BM25Okapi,16,0.5625,0.8125,0.677083,0.8125
+Hybrid RRF (k=60),16,0.6875,0.875,0.746875,0.875
+RRF + Reranker Fallback,16,0.6875,0.875,0.746875,0.875

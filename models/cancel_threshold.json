@@ -1,0 +1,10 @@
+{
+  "selected_model": "LogisticRegression",
+  "optimal_threshold": 0.68,
+  "default_threshold": 0.5,
+  "fn_cost_inr": 120.0,
+  "fp_cost_inr": 15.0,
+  "selection_metric": "train_oof_expected_cost_minimization",
+  "train_oof_cost_at_optimal_inr": 53040.0,
+  "train_oof_cost_at_default_inr": 58440.0
+}

@@ -1,0 +1,18 @@
+services:
+  zomato-api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: zomato-order-intelligence-api:2.0.0
+    container_name: zomato-order-intelligence-api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../monitoring/logs:/app/monitoring/logs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3

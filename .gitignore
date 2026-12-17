@@ -1,0 +1,49 @@
+# Virtual environments and Python caches
+.venv/
+venv/
+env/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Jupyter notebooks
+*.ipynb
+
+# Images and chart binaries
+*.png
+*.jpg
+*.jpeg
+
+# Legacy pre-remediation binary model weights (keep upgraded < 25 MB models/*)
+eta_prediction/eta_rf_model.joblib
+cancellation_prediction/*.joblib
+neural_network/*.keras
+neural_network/*.joblib
+customer_segmentation/*.joblib
+anomaly_detection/*.joblib
+recommendation_system/*.joblib
+customer_support_chatbot/*.joblib
+
+# Secrets and environment variables
+.env
+.env.*
+*.pem
+*.key
+
+# Temporary, editor, and OS files
+*.tmp
+*.bak
+*.swp
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Runtime monitoring logs
+monitoring/logs/
+*.log
+
+# Local Part D persistent vector store (ChromaDB)
+vector_store/

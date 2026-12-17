@@ -1,0 +1,48 @@
+# Virtual environments and Python caches
+.venv/
+venv/
+env/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# IDE, OS, and version control files
+.git/
+.gitignore
+.vscode/
+.idea/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Non-serving, legacy, training, and test folders
+notebooks/
+preprocessing/
+eta_prediction/
+cancellation_prediction/
+neural_network/
+customer_segmentation/
+anomaly_detection/
+recommendation_system/
+customer_support_chatbot/
+fastapi/
+scripts/
+tests/
+experiments/
+reports/
+monitoring/logs/
+monitoring/dashboard.py
+docker/Dockerfile
+docker/docker-compose.yml
+
+# Exclude unused training models
+models/cancel_mlp.pt
+
+# Exclude bulk raw/training datasets (keep only minimal inference lookup files)
+data/*
+!data/customers.csv
+!data/restaurants.csv
+!data/partC_customer_segments.csv
+!data/help_center.json

@@ -1,0 +1,3 @@
+model,top_n,eval_users,precision_at_5,recall_at_5,hit_rate_at_5
+Item-Based Collaborative Filtering,5,1115,0.033363,0.138266,0.163229
+Popularity Baseline (Train Mean Rating),5,1115,0.014888,0.06293,0.073543

@@ -1,0 +1,3 @@
+method,prompt_file,sample_size,accuracy,macro_precision,macro_recall,macro_f1
+Zero-Shot Deterministic Baseline,triage_zero_shot.txt,100,0.79,0.882452,0.785539,0.767602
+Few-Shot Deterministic Baseline,triage_few_shot.txt,100,0.91,0.922908,0.909246,0.910349
