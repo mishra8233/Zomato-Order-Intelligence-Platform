@@ -17,10 +17,6 @@ from pathlib import Path
 from typing import Any
 
 import joblib
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin, clone
@@ -33,7 +29,6 @@ from sklearn.model_selection import KFold, train_test_split
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
-from xgboost import XGBRegressor
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
@@ -189,6 +184,8 @@ def cv_evaluate_xgb_early_stopping(
     add_interactions: bool = True,
 ) -> dict[str, Any]:
     """Run 5-fold CV for XGBRegressor with fold-isolated early stopping."""
+    from xgboost import XGBRegressor
+
     maes, rmses, r2s, best_iters = [], [], [], []
     y_arr = y.to_numpy(dtype=float)
 
@@ -291,6 +288,11 @@ def analyze_residuals_and_segments(
 
 def save_residual_plots(res_df: pd.DataFrame, segment_tables: dict[str, pd.DataFrame]) -> None:
     """Create 2x2 residual & segment error diagnostic visualization."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
     fig, axes = plt.subplots(2, 2, figsize=(13, 9))
 
     # 1. Actual vs Predicted
@@ -579,6 +581,8 @@ def run_stage1_eta() -> dict[str, Any]:
     if spec["kind"] == "sklearn":
         final_model = clone(spec["estimator"])
     else:
+        from xgboost import XGBRegressor
+
         final_model = XGBRegressor(
             **spec["params"],
             n_estimators=spec["n_estimators"],

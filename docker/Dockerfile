@@ -12,6 +12,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy upgraded non-shadowing FastAPI app, inference/support modules, guardrails, prompts & monitoring
 COPY app/ ./app/
 COPY src/__init__.py ./src/__init__.py
+COPY src/eta_stage1.py ./src/eta_stage1.py
 COPY src/inference_service.py ./src/inference_service.py
 COPY src/item_based_recommendation.py ./src/item_based_recommendation.py
 COPY src/hybrid_rag.py ./src/hybrid_rag.py

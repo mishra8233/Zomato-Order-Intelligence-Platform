@@ -9,3 +9,5 @@ pydantic==2.14.4
 httpx==0.29.0
 chromadb==1.5.9
 rank-bm25==0.2.2
+imbalanced-learn==0.14.2
+pyarrow==26.0.1

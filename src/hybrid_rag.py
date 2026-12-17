@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import pathlib
 import re
 from pathlib import Path
 from typing import Any
@@ -274,8 +276,16 @@ def build_persistent_index(verbose: bool = True) -> HybridRAGRetriever:
 
 
 def load_hybrid_retriever() -> HybridRAGRetriever:
-    """Reload the persisted Part D Hybrid RAG retriever."""
-    return joblib.load(MODEL_BUNDLE_PATH)
+    """Reload the persisted Part D Hybrid RAG retriever safely across Windows and POSIX hosts."""
+    orig_windows_path = pathlib.WindowsPath
+    try:
+        if os.name != "nt":
+            pathlib.WindowsPath = pathlib.PosixPath
+        retriever = joblib.load(MODEL_BUNDLE_PATH)
+    finally:
+        pathlib.WindowsPath = orig_windows_path
+    retriever.chroma_dir = VECTOR_STORE_DIR
+    return retriever
 
 
 def compute_ranking_metrics(

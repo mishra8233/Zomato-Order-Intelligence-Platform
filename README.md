@@ -47,7 +47,7 @@ Raw Datasets (data/: orders, customers, restaurants, interactions, tickets, anom
   └── Part E (src/inference_service.py, app/main.py, monitoring/, docker/, tests/)
         ├── FastAPI 2.0.0 (11 endpoints) ◀── Pydantic v2 validation & schema mapping
         ├── Privacy-Safe Monitoring ───────▶ monitoring/logs/ (JSONL, log, metrics_summary.json) + Streamlit Dashboard
-        └── Docker Config + pytest Suite ──▶ docker/Dockerfile (5.11 MB payload) & tests/ (14/14 passing)
+        └── Docker Config + pytest Suite ──▶ docker/Dockerfile (5.14 MB payload, live container PASS) & tests/ (14/14 passing)
 ```
 
 ---
@@ -152,11 +152,11 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/triage -ContentType "a
 
 ---
 
-## 7. Docker Build & Run Commands *(Live Build Pending Docker Desktop)*
+## 7. Docker Build & Run Commands *(Live Build & Container Runtime Verified)*
 
-`docker/Dockerfile` (`python:3.11-slim`), `docker/requirements-api.txt` (includes `chromadb==1.5.9` and `rank-bm25==0.2.2`), `.dockerignore`, and `docker/docker-compose.yml` (mounts `../monitoring/logs:/app/monitoring/logs`) package only the **`5.11 MB`** upgraded inference payload and pass all static configuration checks (`tests/test_partE_docker.py`).
+`docker/Dockerfile` (`python:3.11-slim`, also referenced by root `Dockerfile`), `docker/requirements-api.txt` (includes `chromadb==1.5.9`, `rank-bm25==0.2.2`, `imbalanced-learn==0.14.2`, and `pyarrow==26.0.1`), `.dockerignore`, and `docker/docker-compose.yml` (mounts `../monitoring/logs:/app/monitoring/logs`) package only the **`5.14 MB`** upgraded inference payload and pass both static configuration checks (`tests/test_partE_docker.py`) and live Docker Desktop container verification (`zomato-order-intelligence-api:2.0.0`).
 
-> **Important Note:** Docker Desktop is **not installed** on the development Windows host (`docker` CLI unavailable), so live container build and container HTTP execution have **not** been run locally. Run the commands below on a machine with Docker Desktop running:
+> **Runtime Note:** On Windows with per-user Docker Desktop (`Docker 29.10.2`), ensure `docker.exe` is on `PATH`. Live container verification built `zomato-order-intelligence-api:2.0.0`, reached `running|healthy`, verified all 8 model components and all 11 FastAPI endpoints returning `HTTP 200 OK` with zero error logs, and cleaned up the temporary test container.
 
 ```powershell
 docker build -f docker/Dockerfile -t zomato-order-intelligence-api:2.0.0 .
@@ -210,17 +210,18 @@ py -3.11 -m venv .venv
 ## 9. Testing & Verification Results
 
 - `pip check`: **`No broken requirements found.`**
-- `pytest -v tests` (`scripts/verify_partE.py`): **`14 passed in 4.70s`** (`test_partE_docker.py` 3, `test_partE_integration.py` 4, `test_partE_serving_monitoring.py` 7).
-- Full module verification scripts: `10/11` scripts exited `0` (`verify_part_a.py`, `verify_partB_eta.py`, `verify_partB_cancel.py`, `verify_partB_mlp.py`, `verify_partC_segmentation.py`, `verify_partC_anomaly.py`, `verify_partC_recommendation.py`, `verify_partD_guardrails.py`, `verify_partD_step5.py`, `verify_partE.py`); `verify_partD_retrieval.py` failed on its Step-4 staging assertion checking `not partD_support_assistant.md.exists()` because Step 5 created that final report cleanly. See `docs/verification_log.md`.
+- `pytest -v tests`: **`14 passed in 6.61s`** (`test_partE_docker.py` 3, `test_partE_integration.py` 4, `test_partE_serving_monitoring.py` 7).
+- Full module verification scripts: **`12 / 12` scripts exited `0`** (`verify_part_a.py`, `verify_partB_eta.py`, `verify_partB_cancel.py`, `verify_partB_mlp.py`, `verify_partC_segmentation.py`, `verify_partC_anomaly.py`, `verify_partC_recommendation.py`, `verify_partD_guardrails.py`, `verify_partD_retrieval.py`, `verify_partD_step5.py`, `verify_partE_step1_2.py`, `verify_partE.py`). See `docs/verification_log.md`.
+- Live Docker container runtime verification (`zomato-order-intelligence-api:2.0.0`): Docker `HEALTHCHECK` passed (`running|healthy`), all 8 artifacts loaded cleanly on Linux `python:3.11-slim`, and all **11 / 11** FastAPI endpoints returned **`HTTP 200 OK`** (`14` test HTTP calls inside container logs, `0` errors).
 
 ---
 
 ## 10. Known Limitations
 
-1. **Docker Desktop Absent on Host:** Live `docker build` and container `/health` runtime tests could not execute locally.
-2. **Offline Local NLP / Deterministic Judge:** `sentence-transformers` and external LLM APIs were intentionally avoided; Part D triage (`prompts/`) uses TF-IDF prompt matching, RAG uses extractive templates, and rubric judging (`prompts/judge_rubric.txt`) is rule-based rather than LLM-evaluated.
-3. **Manual Human Ratings Sheet:** `data/partD_human_eval_sheet.csv` records `100%` agreement against objective ground-truth labels; manual Likert ratings remain blank for optional human review.
-4. **Git History & Submission Hygiene:** See `reports/final_capstone_compliance_audit.md` and `reports/final_submission_readiness.md` for pre-submission Git, standalone governance doc, and legacy artifact cleanup items.
+1. **Offline Local NLP / Deterministic Judge:** `sentence-transformers` and external LLM APIs were intentionally avoided; Part D triage (`prompts/`) uses TF-IDF prompt matching, RAG uses extractive templates, and rubric judging (`prompts/judge_rubric.txt`) is rule-based rather than LLM-evaluated.
+2. **Manual Human Ratings Sheet:** `data/partD_human_eval_sheet.csv` records `100%` agreement against objective ground-truth labels; manual Likert ratings remain blank for optional human review.
+3. **Host `docker` PATH in Default Shell:** In automated non-interactive shells (`verify_partE.py`), `shutil.which("docker")` returns `None` unless the per-user Docker Desktop `resources\bin` directory is included on `PATH` (as used during live Docker build and container verification).
+4. **Capstone Audit History:** Earlier point-in-time reports under `reports/` (`final_capstone_compliance_audit.md`, `final_submission_readiness.md`, `pre_github_audit.md`, and `final_project_report.md`) predate the GitHub push and subsequent Docker Desktop live verification.
 
 ---
 
