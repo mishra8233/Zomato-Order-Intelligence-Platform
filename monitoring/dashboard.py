@@ -1,14 +1,18 @@
-"""Streamlit Monitoring Dashboard for the Zomato Order Intelligence Platform.
+"""Streamlit Monitoring & Interactive Explorer Dashboard for the Zomato Order Intelligence Platform.
 
-Run from the MASAI PROJECT root:
+Run locally from the MASAI PROJECT root:
     .venv\\Scripts\\streamlit.exe run monitoring\\dashboard.py
 """
 
+from __future__ import annotations
+
 import json
+import os
 from pathlib import Path
 import sys
-from urllib.error import URLError
-from urllib.request import urlopen
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -22,24 +26,79 @@ from monitoring.metrics import EVENTS_LOG_PATH, METRICS_PATH  # noqa: E402
 DEFAULT_API_URL = "http://127.0.0.1:8000"
 
 
-def fetch_live_health(api_url: str) -> dict:
-    """Query the live FastAPI /health endpoint if running."""
+def resolve_default_api_url() -> str:
+    """Resolve FastAPI backend URL from env var or Streamlit secrets without exposing keys."""
+    env_url = os.environ.get("ZOMATO_API_URL", "").strip().rstrip("/")
+    if env_url:
+        return env_url
     try:
-        with urlopen(f"{api_url}/health", timeout=2.0) as resp:
+        secret_url = str(st.secrets.get("ZOMATO_API_URL", "")).strip().rstrip("/")
+        if secret_url:
+            return secret_url
+    except Exception:
+        pass
+    return DEFAULT_API_URL
+
+
+def fetch_live_health(api_url: str) -> dict[str, Any]:
+    """Query the live FastAPI /health endpoint if running."""
+    base = api_url.strip().rstrip("/")
+    try:
+        with urlopen(f"{base}/health", timeout=4.0) as resp:
             return {"reachable": True, "payload": json.loads(resp.read().decode("utf-8"))}
     except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
         return {"reachable": False, "error": str(exc)}
 
 
-def load_metrics() -> dict:
-    """Load persisted metrics summary JSON."""
-    if not METRICS_PATH.exists():
+def fetch_remote_metrics(api_url: str) -> dict[str, Any]:
+    """Fetch live telemetry JSON from FastAPI GET /metrics when hosted remotely."""
+    base = api_url.strip().rstrip("/")
+    try:
+        with urlopen(f"{base}/metrics", timeout=4.0) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except (URLError, TimeoutError, OSError, json.JSONDecodeError):
         return {}
-    return json.loads(METRICS_PATH.read_text(encoding="utf-8"))
 
 
-def load_events(limit: int = 200) -> list[dict]:
-    """Load recent structured JSONL log events."""
+def call_api_json(
+    api_url: str,
+    method: str,
+    path: str,
+    payload: dict[str, Any] | None = None,
+    timeout: float = 15.0,
+) -> tuple[int, dict[str, Any]]:
+    """Invoke a FastAPI endpoint over HTTP and return (status_code, json_body)."""
+    url = f"{api_url.strip().rstrip('/')}{path}"
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Content-Type": "application/json"} if payload is not None else {}
+    req = Request(url, data=data, headers=headers, method=method.upper())
+    try:
+        with urlopen(req, timeout=timeout) as resp:
+            return int(resp.status), json.loads(resp.read().decode("utf-8"))
+    except HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            body = json.loads(raw)
+        except json.JSONDecodeError:
+            body = {"detail": raw}
+        return int(exc.code), body
+    except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        return 0, {"detail": f"Request failed: {exc}"}
+
+
+def load_metrics(api_url: str = "") -> tuple[dict[str, Any], str]:
+    """Load live metrics over HTTP /metrics first, falling back to local metrics_summary.json."""
+    if api_url:
+        remote = fetch_remote_metrics(api_url)
+        if remote:
+            return remote, "live_http"
+    if METRICS_PATH.exists():
+        return json.loads(METRICS_PATH.read_text(encoding="utf-8")), "local_disk"
+    return {}, "none"
+
+
+def load_events(limit: int = 200) -> list[dict[str, Any]]:
+    """Load recent structured JSONL log events from local disk when running on API host."""
     if not EVENTS_LOG_PATH.exists():
         return []
     lines = EVENTS_LOG_PATH.read_text(encoding="utf-8").splitlines()[-limit:]
@@ -52,26 +111,16 @@ def load_events(limit: int = 200) -> list[dict]:
     return events
 
 
-def main() -> None:
-    st.set_page_config(
-        page_title="Zomato Order Intelligence — API Monitor",
-        layout="wide",
-    )
-    st.title("Zomato Order Intelligence Platform — Monitoring Dashboard")
-
-    api_url = st.sidebar.text_input("FastAPI Base URL", value=DEFAULT_API_URL)
-    if st.sidebar.button("Refresh Metrics"):
-        st.rerun()
-
-    health = fetch_live_health(api_url)
-    metrics = load_metrics()
+def _render_monitoring_tab(api_url: str, health: dict[str, Any]) -> None:
+    metrics, metrics_source = load_metrics(api_url)
     events = load_events()
 
     # 1. API Health Banner
     st.subheader("1. API Health Status")
     if health["reachable"]:
         payload = health["payload"]
-        st.success(f"API Status: {payload.get('status', 'healthy').upper()} (Live at {api_url})")
+        src_note = "HTTP /metrics" if metrics_source == "live_http" else "local logs"
+        st.success(f"API Status: {payload.get('status', 'healthy').upper()} (Live at {api_url} | Source: {src_note})")
         models_df = pd.DataFrame(
             [{"Model Artefact": k, "Loaded": v} for k, v in payload.get("models_loaded", {}).items()]
         )
@@ -80,11 +129,11 @@ def main() -> None:
         last_health = metrics.get("api_health", {})
         st.warning(
             f"FastAPI server is not currently reachable at {api_url}. "
-            f"Showing persisted monitoring logs (last recorded health: {last_health.get('status', 'unknown')})."
+            f"Showing persisted monitoring logs if available (last recorded health: {last_health.get('status', 'unknown')})."
         )
 
     if not metrics:
-        st.info("No monitoring metrics recorded yet. Start FastAPI and send requests to populate logs.")
+        st.info("No monitoring metrics recorded yet. Send test requests in the Interactive Explorer tab to populate telemetry.")
         return
 
     req = metrics.get("requests", {})
@@ -203,7 +252,7 @@ def main() -> None:
         else:
             st.info("No ticket triage requests recorded yet.")
 
-    # 6. Privacy-Safe Structured Logs
+    # 6. Privacy-Safe Structured Logs (local disk when hosted alongside API)
     st.subheader("6. Recent Privacy-Safe Structured API Logs")
     if events:
         logs_df = pd.DataFrame(events).iloc[::-1]
@@ -213,7 +262,169 @@ def main() -> None:
             logs_df = logs_df[logs_df["level"] == selected_level]
         st.dataframe(logs_df.head(50), use_container_width=True, hide_index=True)
     else:
-        st.info("No log events recorded yet.")
+        st.info("Local JSONL log viewer populates when running on the API host; live KPI telemetry above refreshes from GET /metrics.")
+
+
+def _render_interactive_explorer_tab(api_url: str, health: dict[str, Any]) -> None:
+    st.subheader("Interactive ML, Customer Intelligence & Guarded RAG Playground")
+    if not health["reachable"]:
+        st.warning(f"Connect to a running FastAPI backend in the sidebar (currently unreachable at `{api_url}`).")
+        return
+
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown("### 1. Order ETA & Cancellation Risk (`Part B`)")
+        with st.form("order_prediction_form"):
+            f1, f2, f3 = st.columns(3)
+            items = f1.number_input("Items", min_value=1, max_value=100, value=3)
+            order_val = f2.number_input("Order Value (INR)", min_value=1.0, max_value=50000.0, value=540.0)
+            distance = f3.number_input("Distance (km)", min_value=0.1, max_value=50.0, value=4.2)
+
+            f4, f5, f6 = st.columns(3)
+            prep = f4.number_input("Prep Time (min)", min_value=1.0, max_value=180.0, value=18.0)
+            rider = f5.number_input("Rider Load", min_value=0, max_value=50, value=2)
+            promo = f6.selectbox("Promo Used", [0, 1], index=0)
+
+            f7, f8, f9 = st.columns(3)
+            city = f7.selectbox("City", ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Pune"])
+            weather = f8.selectbox("Weather", ["clear", "rain", "heavy_rain"])
+            pay = f9.selectbox("Payment Mode", ["upi", "card", "cod", "wallet"])
+
+            hour = st.slider("Order Hour (0-23)", 0, 23, 20)
+            submit_order = st.form_submit_button("Predict ETA & Cancellation Risk")
+
+        if submit_order:
+            payload = {
+                "items": int(items),
+                "order_value_inr": float(order_val),
+                "distance_km": float(distance),
+                "prep_time_min": float(prep),
+                "rider_load": int(rider),
+                "promo_used": int(promo),
+                "hour": int(hour),
+                "day": 15,
+                "month": 6,
+                "day_of_week": 5,
+                "city": city,
+                "weather": weather,
+                "payment_mode": pay,
+            }
+            s_eta, res_eta = call_api_json(api_url, "POST", "/predict/eta", payload)
+            s_can, res_can = call_api_json(api_url, "POST", "/predict/cancel-risk", payload)
+            if s_eta == 200 and s_can == 200:
+                m1, m2 = st.columns(2)
+                m1.metric("Predicted Delivery ETA", f"{res_eta['predicted_delivery_time_min']:.2f} min")
+                m2.metric(
+                    "Cancellation Probability",
+                    f"{res_can['cancellation_probability']*100:.1f}%",
+                    f"Risk: {res_can['risk_level']} (thr={res_can['threshold_used']})",
+                )
+            else:
+                st.error({"eta_error": res_eta, "cancel_error": res_can})
+
+    with c2:
+        st.markdown("### 2. Order Anomaly Detection (`Part C2`)")
+        with st.form("anomaly_form"):
+            a1, a2 = st.columns(2)
+            a_val = a1.number_input("Basket Value (INR)", min_value=1.0, max_value=100000.0, value=9500.0)
+            a_items = a2.number_input("Order Items", min_value=1, max_value=100, value=20)
+            a3, a4, a5 = st.columns(3)
+            a_dist = a3.number_input("Delivery Distance (km)", min_value=0.1, max_value=50.0, value=22.0)
+            a_prep = a4.number_input("Prep Minutes", min_value=1.0, max_value=180.0, value=65.0)
+            a_rider = a5.number_input("Rider Orders", min_value=0, max_value=50, value=10)
+            submit_anom = st.form_submit_button("Check Order Anomaly")
+
+        if submit_anom:
+            s_anom, res_anom = call_api_json(
+                api_url,
+                "POST",
+                "/predict/anomaly",
+                {
+                    "order_value_inr": float(a_val),
+                    "items": int(a_items),
+                    "distance_km": float(a_dist),
+                    "prep_time_min": float(a_prep),
+                    "rider_load": int(a_rider),
+                },
+            )
+            if s_anom == 200:
+                if res_anom["is_anomaly"]:
+                    st.warning(f"Anomaly Flagged (score={res_anom['anomaly_score']:.4f})")
+                else:
+                    st.success(f"Normal Order Pattern (score={res_anom['anomaly_score']:.4f})")
+            else:
+                st.error(res_anom)
+
+    st.divider()
+    c3, c4 = st.columns(2)
+    with c3:
+        st.markdown("### 3. Customer Segments & Item-Based CF (`Part C1 & C3`)")
+        cust_id = st.number_input("Customer ID (1..1800, try 220 for zero-order)", min_value=1, max_value=1800, value=1)
+        panel_uid = st.number_input("Panel User ID (1..3000 for Item-CF)", min_value=1, max_value=3000, value=1)
+        if st.button("Lookup Segment & Recommendations"):
+            s_seg, res_seg = call_api_json(api_url, "GET", f"/segments/{int(cust_id)}")
+            s_rec, res_rec = call_api_json(
+                api_url, "GET", f"/recommendations/{int(cust_id)}?panel_user_id={int(panel_uid)}"
+            )
+            if s_seg == 200:
+                st.info(
+                    f"Customer #{res_seg['customer_id']} ({res_seg['city']}): **{res_seg['segment_name']}** "
+                    f"| Orders: {res_seg['total_orders']} | Zero-order: {res_seg['is_zero_order']}"
+                )
+            else:
+                st.error(res_seg)
+            if s_rec == 200 and res_rec.get("recommendations"):
+                st.dataframe(pd.DataFrame(res_rec["recommendations"]), use_container_width=True, hide_index=True)
+
+    with c4:
+        st.markdown("### 4. Guarded RAG Chatbot & Ticket Triage (`Part D`)")
+        question = st.text_input("Ask Zomato Help Center", value="What happens if an order is cancelled after dispatch?")
+        if st.button("Ask Guarded Support Assistant"):
+            s_chat, res_chat = call_api_json(api_url, "POST", "/chat", {"question": question})
+            if s_chat == 200:
+                st.write(res_chat["answer"])
+                st.caption(
+                    f"input_allowed={res_chat['input_allowed']} | output_allowed={res_chat['output_allowed']} | "
+                    f"top_score={res_chat['top_score']} | sources={res_chat['sources']}"
+                )
+            else:
+                st.error(res_chat)
+
+        ticket_text = st.text_input("Support Ticket Text", value="My order is late and food arrived cold, please refund")
+        triage_mode = st.radio("Prompt Baseline Mode", ["few_shot", "zero_shot"], horizontal=True)
+        if st.button("Classify Support Ticket"):
+            s_tr, res_tr = call_api_json(
+                api_url, "POST", "/triage", {"ticket_text": ticket_text, "mode": triage_mode}
+            )
+            if s_tr == 200:
+                st.json(res_tr)
+            else:
+                st.error(res_tr)
+
+
+def main() -> None:
+    st.set_page_config(
+        page_title="Zomato Order Intelligence — API & ML Platform",
+        layout="wide",
+    )
+    st.title("Zomato Order Intelligence Platform — Live Dashboard & Explorer")
+
+    default_url = resolve_default_api_url()
+    api_url = st.sidebar.text_input("FastAPI Base URL", value=default_url)
+    st.sidebar.markdown(f"- [FastAPI Swagger Docs]({api_url.rstrip('/')}/docs)")
+    st.sidebar.markdown(f"- [Health Endpoint]({api_url.rstrip('/')}/health)")
+    st.sidebar.markdown(f"- [Live Metrics JSON]({api_url.rstrip('/')}/metrics)")
+    if st.sidebar.button("Refresh Live Status"):
+        st.rerun()
+
+    health = fetch_live_health(api_url)
+    tab_monitor, tab_explorer = st.tabs(["Live Monitoring & Logs", "Interactive ML & RAG Explorer"])
+
+    with tab_monitor:
+        _render_monitoring_tab(api_url, health)
+
+    with tab_explorer:
+        _render_interactive_explorer_tab(api_url, health)
 
 
 if __name__ == "__main__":

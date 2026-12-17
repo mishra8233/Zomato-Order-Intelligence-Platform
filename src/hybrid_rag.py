@@ -109,8 +109,26 @@ class HybridRAGRetriever:
         self.reranker_mode = "deterministic_tfidf_fallback (Cross-Encoder unavailable without transformers)"
 
     def _get_collection(self):
+        self.chroma_dir.mkdir(parents=True, exist_ok=True)
         client = chromadb.PersistentClient(path=str(self.chroma_dir))
-        return client.get_collection(name=self.collection_name)
+        try:
+            col = client.get_collection(name=self.collection_name)
+            if col.count() == len(self.doc_ids):
+                return col
+        except Exception:
+            pass
+        try:
+            client.delete_collection(name=self.collection_name)
+        except Exception:
+            pass
+        col = client.create_collection(name=self.collection_name, metadata={"hnsw:space": "cosine"})
+        col.add(
+            ids=self.doc_ids,
+            documents=[d["text"] for d in self.docs],
+            embeddings=self.encoder.corpus_embeddings.tolist(),
+            metadatas=[{"doc_id": d["doc_id"]} for d in self.docs],
+        )
+        return col
 
     def retrieve_chroma(self, query: str, top_k: int = TOP_K) -> list[dict[str, Any]]:
         """Query the persistent ChromaDB cosine collection."""

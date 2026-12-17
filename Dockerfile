@@ -1,47 +1,57 @@
-# Root-level Dockerfile mirroring docker/Dockerfile so both `docker build .`
-# and `docker compose -f docker/docker-compose.yml up --build` work cleanly.
+# Root-level Dockerfile for Cloud / Hugging Face Spaces (Docker SDK, UID 1000, $PORT-aware).
+# Local docker-compose continues to use docker/Dockerfile (port 8000).
 FROM python:3.11-slim
 
+RUN useradd -m -u 1000 user
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    HOME=/home/user \
+    PATH=/home/user/.local/bin:$PATH \
+    PORT=7860
 
 WORKDIR /app
 
-COPY docker/requirements-api.txt ./requirements.txt
+COPY --chown=user:user docker/requirements-api.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app/ ./app/
-COPY src/__init__.py ./src/__init__.py
-COPY src/eta_stage1.py ./src/eta_stage1.py
-COPY src/inference_service.py ./src/inference_service.py
-COPY src/item_based_recommendation.py ./src/item_based_recommendation.py
-COPY src/hybrid_rag.py ./src/hybrid_rag.py
-COPY src/support_assistant.py ./src/support_assistant.py
-COPY src/ticket_triage.py ./src/ticket_triage.py
-COPY guardrails/ ./guardrails/
-COPY prompts/ ./prompts/
-COPY monitoring/__init__.py ./monitoring/__init__.py
-COPY monitoring/metrics.py ./monitoring/metrics.py
-COPY monitoring/monitor.py ./monitoring/monitor.py
+COPY --chown=user:user app/ ./app/
+COPY --chown=user:user src/__init__.py ./src/__init__.py
+COPY --chown=user:user src/eta_stage1.py ./src/eta_stage1.py
+COPY --chown=user:user src/inference_service.py ./src/inference_service.py
+COPY --chown=user:user src/item_based_recommendation.py ./src/item_based_recommendation.py
+COPY --chown=user:user src/hybrid_rag.py ./src/hybrid_rag.py
+COPY --chown=user:user src/support_assistant.py ./src/support_assistant.py
+COPY --chown=user:user src/ticket_triage.py ./src/ticket_triage.py
+COPY --chown=user:user guardrails/ ./guardrails/
+COPY --chown=user:user prompts/ ./prompts/
+COPY --chown=user:user monitoring/__init__.py ./monitoring/__init__.py
+COPY --chown=user:user monitoring/metrics.py ./monitoring/metrics.py
+COPY --chown=user:user monitoring/monitor.py ./monitoring/monitor.py
 
-COPY models/eta_pipeline.joblib ./models/eta_pipeline.joblib
-COPY models/cancel_pipeline.joblib ./models/cancel_pipeline.joblib
-COPY models/cancel_threshold.json ./models/cancel_threshold.json
-COPY models/partC_isolation_forest.joblib ./models/partC_isolation_forest.joblib
-COPY models/partC_item_similarity.joblib ./models/partC_item_similarity.joblib
-COPY models/partD_hybrid_rag.joblib ./models/partD_hybrid_rag.joblib
-COPY vector_store/partD_chroma/ ./vector_store/partD_chroma/
+COPY --chown=user:user models/eta_pipeline.joblib ./models/eta_pipeline.joblib
+COPY --chown=user:user models/cancel_pipeline.joblib ./models/cancel_pipeline.joblib
+COPY --chown=user:user models/cancel_threshold.json ./models/cancel_threshold.json
+COPY --chown=user:user models/partC_isolation_forest.joblib ./models/partC_isolation_forest.joblib
+COPY --chown=user:user models/partC_item_similarity.joblib ./models/partC_item_similarity.joblib
+COPY --chown=user:user models/partD_hybrid_rag.joblib ./models/partD_hybrid_rag.joblib
 
-COPY data/customers.csv ./data/customers.csv
-COPY data/restaurants.csv ./data/restaurants.csv
-COPY data/partC_customer_segments.csv ./data/partC_customer_segments.csv
-COPY data/help_center.json ./data/help_center.json
+COPY --chown=user:user data/customers.csv ./data/customers.csv
+COPY --chown=user:user data/restaurants.csv ./data/restaurants.csv
+COPY --chown=user:user data/partC_customer_segments.csv ./data/partC_customer_segments.csv
+COPY --chown=user:user data/help_center.json ./data/help_center.json
 
-RUN mkdir -p /app/monitoring/logs
+RUN mkdir -p /app/monitoring/logs /app/vector_store/partD_chroma \
+    && chown -R user:user /app
 
-EXPOSE 8000
+USER user
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')" || exit 1
+# Hydrate local ChromaDB collection from committed models/partD_hybrid_rag.joblib embeddings (no retraining)
+RUN python -c "from src.hybrid_rag import load_hybrid_retriever; load_hybrid_retriever()._get_collection()"
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+EXPOSE 7860
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
+    CMD python -c "import os, urllib.request; p = os.environ.get('PORT', '7860'); urllib.request.urlopen(f'http://127.0.0.1:{p}/health')" || exit 1
+
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860}"]
