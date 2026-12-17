@@ -1,4 +1,4 @@
-# Root-level Dockerfile for Cloud / Hugging Face Spaces (Docker SDK, UID 1000, $PORT-aware).
+# Root-level Dockerfile for Cloud / Render Free Web Service (Docker, non-root UID 1000, $PORT-aware).
 # Local docker-compose continues to use docker/Dockerfile (port 8000).
 FROM python:3.11-slim
 
@@ -8,7 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     HOME=/home/user \
     PATH=/home/user/.local/bin:$PATH \
-    PORT=7860
+    PORT=10000
 
 WORKDIR /app
 
@@ -49,9 +49,9 @@ USER user
 # Hydrate local ChromaDB collection from committed models/partD_hybrid_rag.joblib embeddings (no retraining)
 RUN python -c "from src.hybrid_rag import load_hybrid_retriever; load_hybrid_retriever()._get_collection()"
 
-EXPOSE 7860
+EXPOSE 10000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
-    CMD python -c "import os, urllib.request; p = os.environ.get('PORT', '7860'); urllib.request.urlopen(f'http://127.0.0.1:{p}/health')" || exit 1
+    CMD python -c "import os, urllib.request; p = os.environ.get('PORT', '10000'); urllib.request.urlopen(f'http://127.0.0.1:{p}/health')" || exit 1
 
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860}"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}"]

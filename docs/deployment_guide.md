@@ -1,47 +1,43 @@
 # Cloud Deployment Guide — Zomato Order Intelligence Platform
 
 This guide deploys the complete platform **100% for free** with no credit card required using:
-1. **Hugging Face Spaces (Docker SDK)** — FastAPI backend + all upgraded ML, Clustering, Anomaly, Item-CF & Hybrid RAG models (`2 vCPU, 16 GB RAM, 50 GB disk`).
-2. **Streamlit Community Cloud (`share.streamlit.io`)** — Interactive ML/RAG Explorer & Live Monitoring Dashboard linked to the Hugging Face backend via `ZOMATO_API_URL`.
+1. **Render (Free Docker Web Service)** — FastAPI backend + all upgraded ML, Clustering, Anomaly, Item-CF & Hybrid RAG models (`512 MB` RAM, `750` free instance hours/month, deploys directly from GitHub via `render.yaml`).
+2. **Streamlit Community Cloud (`share.streamlit.io`)** — Interactive ML/RAG Explorer & Live Monitoring Dashboard linked to the Render backend via `ZOMATO_API_URL`.
 
 No API keys, passwords, or model retraining are required.
 
 ---
 
-## Step 1: Deploy the FastAPI Backend on Hugging Face Spaces (Free Docker SDK)
+## Step 1: Deploy the FastAPI Backend on Render (Free Tier)
 
-1. Sign in to https://huggingface.co with your free account.
-2. Open **New Space**: https://huggingface.co/new-space
-   - **Space name:** `zomato-order-intelligence-api`
-   - **SDK:** `Docker` -> **Blank** template
-   - **Hardware:** `CPU basic (2 vCPU · 16 GB RAM)` — **Free**
-   - Click **Create Space**.
-3. Push the GitHub repository (`main`) into your new Hugging Face Space (or add the Space Git remote locally):
-   - In your Hugging Face Space Files tab, replace `README.md` with the contents of `deploy/hf_space_README.md` (sets `sdk: docker` and `app_port: 7860`), OR push from PowerShell:
-     ```powershell
-     # Replace <HF_USERNAME> with your Hugging Face username
-     git remote add hf https://huggingface.co/spaces/<HF_USERNAME>/zomato-order-intelligence-api
-     ```
-   - Ensure root `Dockerfile` is in the Space root (it automatically binds `${PORT:-7860}`, runs under non-root UID `1000`, and hydrates `/app/vector_store/partD_chroma` during image build from committed `models/partD_hybrid_rag.joblib`).
-4. Once the Space shows **Running**, verify your public API URLs:
-   - `https://<HF_USERNAME>-zomato-order-intelligence-api.hf.space/health`
-   - `https://<HF_USERNAME>-zomato-order-intelligence-api.hf.space/docs` (Interactive Swagger UI)
+1. Go to https://dashboard.render.com and sign in with **GitHub** (`mishra8233`) — no credit card required.
+2. Click **New +** -> **Blueprint** (recommended) and select your GitHub repository:
+   - **Repository:** `mishra8233/Zomato-Order-Intelligence-Platform`
+   - Render automatically detects `render.yaml` (`runtime: docker`, `plan: free`, `dockerfilePath: ./Dockerfile`, `healthCheckPath: /health`, `PORT=10000`).
+   - Click **Apply** to start building.
+   *(Alternative without Blueprint: **New +** -> **Web Service** -> connect repo -> **Language:** `Docker`, **Branch:** `main`, **Dockerfile Path:** `./Dockerfile`, **Instance Type:** `Free`, **Health Check Path:** `/health`.)*
+3. Once live, note your public Render backend URL:
+   - `https://<your-service-name>.onrender.com/health`
+   - `https://<your-service-name>.onrender.com/docs` (Interactive Swagger UI)
+
+> **Cold-Start Note:** On Render Free tier, inactive services sleep after `15` minutes and take `~30–60s` to wake up on the first incoming request.
 
 ---
 
-## Step 2: Deploy the Streamlit Dashboard on Streamlit Community Cloud (Free)
+## Step 2: Deploy the Streamlit Dashboard on Streamlit Community Cloud (Free Tier)
 
-1. Sign in to https://share.streamlit.io with your GitHub account (`mishra8233`).
+1. Open https://share.streamlit.io and sign in with **GitHub** (`mishra8233`).
 2. Click **Create app** -> **Deploy a public app from GitHub**:
    - **Repository:** `mishra8233/Zomato-Order-Intelligence-Platform`
    - **Branch:** `main`
    - **Main file path:** `monitoring/dashboard.py` *(uses lean `monitoring/requirements.txt` automatically)*
-   - **Python version:** `3.11` (under **Advanced settings**)
-   - **Environment / Secrets (under Advanced settings):** add only the public backend URL:
+3. Open **Advanced settings**:
+   - **Python version:** `3.11`
+   - **Secrets (TOML box):** enter only your public Render backend URL:
      ```toml
-     ZOMATO_API_URL = "https://<HF_USERNAME>-zomato-order-intelligence-api.hf.space"
+     ZOMATO_API_URL = "https://<your-service-name>.onrender.com"
      ```
-3. Click **Deploy**.
-4. Once live (`https://<your-app-name>.streamlit.app`), verify:
-   - **Live Monitoring & Logs** tab displays `API Status: HEALTHY`, all `8` loaded models, request counters, and charts from `GET /metrics`.
-   - **Interactive ML & RAG Explorer** tab predicts delivery ETA, cancellation probability, anomalies, segments, Item-CF recommendations, RAG support answers, and ticket classifications.
+4. Click **Deploy!**.
+5. Verify your public dashboard URL (`https://<your-app-name>.streamlit.app`):
+   - **Live Monitoring & Logs** tab displays `API Status: HEALTHY`, all `8` loaded models, request counters, and charts via `GET /metrics`.
+   - **Interactive ML & RAG Explorer** tab runs live ETA, Cancellation Risk, Anomaly Detection, Customer Segments (including `220`), Item-CF Recommendations, Guarded RAG Chat, and Ticket Triage predictions.

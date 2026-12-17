@@ -41,10 +41,10 @@ def resolve_default_api_url() -> str:
 
 
 def fetch_live_health(api_url: str) -> dict[str, Any]:
-    """Query the live FastAPI /health endpoint if running."""
+    """Query the live FastAPI /health endpoint (20s timeout handles Render Free cold starts)."""
     base = api_url.strip().rstrip("/")
     try:
-        with urlopen(f"{base}/health", timeout=4.0) as resp:
+        with urlopen(f"{base}/health", timeout=20.0) as resp:
             return {"reachable": True, "payload": json.loads(resp.read().decode("utf-8"))}
     except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
         return {"reachable": False, "error": str(exc)}
@@ -54,7 +54,7 @@ def fetch_remote_metrics(api_url: str) -> dict[str, Any]:
     """Fetch live telemetry JSON from FastAPI GET /metrics when hosted remotely."""
     base = api_url.strip().rstrip("/")
     try:
-        with urlopen(f"{base}/metrics", timeout=4.0) as resp:
+        with urlopen(f"{base}/metrics", timeout=20.0) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except (URLError, TimeoutError, OSError, json.JSONDecodeError):
         return {}
@@ -65,7 +65,7 @@ def call_api_json(
     method: str,
     path: str,
     payload: dict[str, Any] | None = None,
-    timeout: float = 15.0,
+    timeout: float = 30.0,
 ) -> tuple[int, dict[str, Any]]:
     """Invoke a FastAPI endpoint over HTTP and return (status_code, json_body)."""
     url = f"{api_url.strip().rstrip('/')}{path}"
@@ -129,7 +129,9 @@ def _render_monitoring_tab(api_url: str, health: dict[str, Any]) -> None:
         last_health = metrics.get("api_health", {})
         st.warning(
             f"FastAPI server is not currently reachable at {api_url}. "
-            f"Showing persisted monitoring logs if available (last recorded health: {last_health.get('status', 'unknown')})."
+            f"On Render Free tier, a sleeping instance takes ~30–60s to wake on first request — click "
+            f"'Wake Backend / Refresh' in the sidebar and retry. "
+            f"(Last recorded health: {last_health.get('status', 'unknown')})"
         )
 
     if not metrics:
@@ -414,7 +416,7 @@ def main() -> None:
     st.sidebar.markdown(f"- [FastAPI Swagger Docs]({api_url.rstrip('/')}/docs)")
     st.sidebar.markdown(f"- [Health Endpoint]({api_url.rstrip('/')}/health)")
     st.sidebar.markdown(f"- [Live Metrics JSON]({api_url.rstrip('/')}/metrics)")
-    if st.sidebar.button("Refresh Live Status"):
+    if st.sidebar.button("Wake Backend / Refresh"):
         st.rerun()
 
     health = fetch_live_health(api_url)
